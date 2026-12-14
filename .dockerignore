@@ -1,0 +1,6 @@
+target/
+data/
+uploads/cms/
+*.log
+.env
+.env.*

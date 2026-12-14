@@ -1,0 +1,8 @@
+target/
+data/
+uploads/cms/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
