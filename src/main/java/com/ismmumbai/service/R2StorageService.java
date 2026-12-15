@@ -73,22 +73,40 @@ public class R2StorageService {
     private String uploadToR2(MultipartFile file, String key) {
         S3Client client = s3Client.orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.INTERNAL_SERVER_ERROR, "R2 storage client is not configured."));
+        String cleanBucket = bucket == null ? "" : bucket.trim();
+        String cleanPublicUrl = publicUrl == null ? "" : publicUrl.trim();
+        if (cleanPublicUrl.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "R2_PUBLIC_URL is not configured.");
+        }
         try {
+            byte[] bytes = file.getBytes();
+            String contentType = file.getContentType() != null
+                    ? file.getContentType()
+                    : "application/octet-stream";
             client.putObject(
                     PutObjectRequest.builder()
-                            .bucket(bucket)
+                            .bucket(cleanBucket)
                             .key(key)
-                            .contentType(file.getContentType())
-                            .contentLength(file.getSize())
+                            .contentType(contentType)
+                            .contentLength((long) bytes.length)
                             .build(),
-                    RequestBody.fromInputStream(file.getInputStream(), file.getSize())
+                    RequestBody.fromBytes(bytes)
             );
+        } catch (software.amazon.awssdk.services.s3.model.S3Exception e) {
+            String hint = e.statusCode() == 403
+                    ? " — Verify R2 API Token permissions (Object Read & Write or Admin Read & Write), R2_BUCKET, and R2_ACCOUNT_ID."
+                    : "";
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "R2 upload failed: " + e.getMessage() + hint);
         } catch (IOException e) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "File upload failed: " + e.getMessage());
         }
 
-        String base = publicUrl.endsWith("/") ? publicUrl.substring(0, publicUrl.length() - 1) : publicUrl;
+        String base = cleanPublicUrl.endsWith("/")
+                ? cleanPublicUrl.substring(0, cleanPublicUrl.length() - 1)
+                : cleanPublicUrl;
         return base + "/" + key;
     }
 
